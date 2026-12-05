@@ -6,19 +6,10 @@ Three tabs: Symptoms (Arabic NLP + disease model), Chest X-ray (CNN ensemble) an
 Reports (RadGraph + medSpaCy worker running in its own virtual environment).
 All reusable logic lives in the `src/` package; this file only builds the page.
 """
-# Load PyTorch FIRST: on Windows, importing it after TensorFlow can crash (0xc0000005).
-import sys
-
-if sys.platform == "win32":
-    import torch  # noqa: F401
-else:
-    import tensorflow as tf  # noqa: F401
-
-import torch  # noqa: F401
-
 import json
 import re
 import sys
+
 
 import joblib
 import pandas as pd
