@@ -7,9 +7,11 @@ Reports (RadGraph + medSpaCy worker running in its own virtual environment).
 All reusable logic lives in the `src/` package; this file only builds the page.
 """
 import json
+import os
 import re
+import subprocess
 import sys
-
+import tempfile
 
 import joblib
 import pandas as pd
@@ -98,12 +100,6 @@ def load_arabic():
     return predict
 
 
-@st.cache_resource
-def load_xray():
-    from src.xray_model import load_ensemble
-    return load_ensemble()
-
-
 @st.cache_data
 def load_json(name):
     return json.loads((RADIOLOGY_DIR / name).read_text(encoding="utf-8"))
@@ -178,10 +174,19 @@ with tab2:
         st.image(img, width=320)
         if st.button(t("analyze"), key="xr", type="primary"):
             with st.spinner(t("running")):
-                nets, config = load_xray()
-                from src.xray_model import predict_image
-                res = predict_image(img, nets, config)
-            flagged = [xray_name(x, lang) for x in res[res["flagged"]]["label"].tolist()]
+                with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp:
+                    tmp_path = tmp.name
+                    img.save(tmp_path)
+                try:
+                    out = subprocess.check_output(
+                        [sys.executable, "scripts/xray_worker.py", tmp_path],
+                        text=True,
+                    )
+                finally:
+                    if os.path.exists(tmp_path):
+                        os.remove(tmp_path)
+                flagged_raw = json.loads(out)["flagged"]
+            flagged = [xray_name(x, lang) for x in flagged_raw]
             sep = "، " if lang == "ar" else ", "
             result_card(t("flagged_h"), sep.join(flagged) if flagged else t("nothing"))
 
@@ -226,26 +231,3 @@ with tab3:
             st.warning(t("paste_first"))
         else:
             try:
-                with st.spinner(t("loading_rad")):
-                    worker = get_rad_worker()
-                if worker is None:
-                    st.error(t("no_venv"))
-                else:
-                    with st.spinner(t("working")):
-                        out = worker.analyze(report)
-                    if "error" in out:
-                        st.error(out["error"])
-                    else:
-                        sm = out["summary"]
-                        show_buckets(sm.get("present"), sm.get("uncertain"),
-                                     sm.get("negated"), sm.get("negated_and_uncertain"))
-            except Exception as exc:
-                st.error(f"{type(exc).__name__}: {exc}")
-
-    with st.expander(t("browse")):
-        summ = pd.DataFrame(load_json("report_level_summary.json"))
-        rid = st.selectbox(t("report"), summ["radgraph_report_id"].tolist())
-        row = summ[summ["radgraph_report_id"] == rid].iloc[0]
-        st.write(f"**{t('label')}:** {row['report_label']} | **uid:** {row['uid']}")
-        show_buckets(as_list(row["present_findings"]), as_list(row["uncertain_findings"]),
-                     as_list(row["negated_findings"]), as_list(row["negated_and_uncertain_findings"]))
