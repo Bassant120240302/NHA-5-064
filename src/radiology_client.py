@@ -3,7 +3,6 @@ import json
 import re
 import subprocess
 import threading
-from pathlib import Path
 
 from .config import RADIOLOGY_DIR, RADIOLOGY_VENV, RADIOLOGY_WORKER
 
@@ -21,6 +20,7 @@ class RadWorker:
 
     def __init__(self, python_path):
         self.builtin = (python_path == "builtin")
+        self.proc = None
         if not self.builtin:
             self.lock = threading.Lock()
             self.proc = subprocess.Popen(
@@ -81,7 +81,6 @@ class RadWorker:
                 continue
             for term in terms:
                 if re.search(rf"\b{re.escape(term)}\b", s_low):
-                    # Check cues appearing before the term in the clause
                     prefix = s_low.split(term)[0]
                     is_neg = any(c in prefix for c in neg_cues)
                     is_unc = any(c in prefix for c in unc_cues)
