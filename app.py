@@ -251,7 +251,6 @@ with tab3:
                     )
                     st.markdown("---")
                     c1, c2, c3 = st.columns(3)
-                                        c1, c2, c3 = st.columns(3)
                     with c1:
                         lbl_p = T[lang].get("present", "موجود" if lang == "ar" else "Present")
                         chips(lbl_p, [finding_text(x, lang) for x in s.get("present", [])], "pos")
@@ -261,7 +260,6 @@ with tab3:
                     with c3:
                         lbl_n = T[lang].get("negated", "منفي" if lang == "ar" else "Negated")
                         chips(lbl_n, [finding_text(x, lang) for x in s.get("negated", [])], "neg")
-
             except Exception as e:
                 st.error(f"Error analyzing report: {e}")
 
