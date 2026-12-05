@@ -143,9 +143,24 @@ with tab1:
         text = st.text_area(t("write_symptoms"), "عندي صداع وتعب وحرارة", key="ar_text")
         if st.button(t("predict"), key="ar", type="primary"):
             with st.spinner(t("loading_ar")):
-                arabic = load_arabic()
-            vec = arabic.predict_symptoms_vector(clean_arabic_text(text))
-            by_name = dict(zip(arabic.ML_LABELS, vec))
+                res_proc = subprocess.run(
+                    [sys.executable, "scripts/arabic_worker.py", clean_arabic_text(text)],
+                    capture_output=True,
+                    text=True,
+                )
+                if res_proc.returncode != 0:
+                    st.error(res_proc.stderr or res_proc.stdout)
+                    st.stop()
+                payload = None
+                for line in res_proc.stdout.splitlines():
+                    if line.startswith("@@VEC@@"):
+                        payload = json.loads(line[len("@@VEC@@"):])
+                        break
+                if payload is None:
+                    st.error("Failed to parse Arabic symptom prediction.")
+                    st.stop()
+
+            by_name = dict(zip(payload["labels"], payload["vec"]))
             ordered = [int(by_name.get(f, 0)) for f in feats]
             found = [f for f, v in zip(feats, ordered) if v]
             if len(found) > 15:
@@ -165,6 +180,7 @@ with tab1:
                 vec = [1 if f in sel else 0 for f in feats]
                 pred = disease_from_vector(vec, bundle)
                 result_card(t("pred_disease"), disease_name(pred, lang))
+
 
 # ====================== Tab 2: X-ray ======================
 with tab2:
