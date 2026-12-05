@@ -1,7 +1,7 @@
-
 import os
 import json
 import re
+import gdown
 import numpy as np
 import tensorflow as tf
 from transformers import AutoTokenizer, TFAutoModel
@@ -95,14 +95,16 @@ model = tf.keras.Model(
 
 # 5. Load trained weights
 
-WEIGHTS_PATH = os.path.join(
-    BASE_DIR,
-    "best_marbert_symptom_model.weights.h5"
-)
+WEIGHTS_PATH = os.path.join(BASE_DIR, "marbert_weights.npz")
+if not os.path.exists(WEIGHTS_PATH):
+    gdown.download(id="10BPImTSADNjcRIRBPJd4uZU0KDArDEa1", output=WEIGHTS_PATH, quiet=False)
 
-model.load_weights(WEIGHTS_PATH)
+with np.load(WEIGHTS_PATH) as data:
+    keys = sorted(data.files, key=lambda k: int(k.split("_")[-1])) if all(k.startswith("arr_") for k in data.files) else data.files
+    model.set_weights([data[k] for k in keys])
 
 print("MARBERT weights loaded successfully!")
+
 
 # 6. Prediction function
 
