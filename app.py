@@ -1,0 +1,253 @@
+"""Smart Clinic - Streamlit application (entry point).
+
+Run:  streamlit run app.py
+
+Three tabs: Symptoms (Arabic NLP + disease model), Chest X-ray (CNN ensemble) and
+Reports (RadGraph + medSpaCy worker running in its own virtual environment).
+All reusable logic lives in the `src/` package; this file only builds the page.
+"""
+# Load PyTorch FIRST: on Windows, importing it after TensorFlow can crash (0xc0000005).
+import torch  # noqa: F401
+
+import json
+import re
+import sys
+
+import joblib
+import pandas as pd
+import streamlit as st
+from PIL import Image
+
+from src.config import ARABIC_DIR, DISEASE_MODEL, RADIOLOGY_DIR
+from src.i18n import DROP_W, SAMPLE_REPORT, T
+from src.radiology_client import RadWorker, rad_python
+from src.styles import ICON_REP, ICON_SYM, ICON_XR, LUNG, MARK, build_css
+from src.text_utils import (as_list, clean_arabic_text, disease_name, finding_text,
+                            join_items, xray_name)
+
+
+st.set_page_config(page_title="Smart Clinic", page_icon="🩺", layout="wide")
+
+# ====================== language switch + style ======================
+st.session_state.setdefault("lang", "ar")
+
+
+def set_lang(code):
+    st.session_state["lang"] = code
+
+
+lang = st.session_state["lang"]
+
+
+def t(k, **kw):
+    return T[lang][k].format(**kw) if kw else T[lang][k]
+
+
+st.markdown(build_css(lang), unsafe_allow_html=True)
+
+
+# ---------- illustrations (inline SVG) ----------
+
+
+def ill(icon, text):
+    st.markdown('<div class="ill"><span class="ico">%s</span><span class="t">%s</span></div>' % (icon, text),
+                unsafe_allow_html=True)
+
+
+def result_card(key, value):
+    st.markdown('<div class="card"><div class="k">%s</div><div class="v">%s</div></div>' % (key, value),
+                unsafe_allow_html=True)
+
+
+def chips(label, items, cls):
+    inner = "".join('<span class="chip %s">%s</span>' % (cls, i) for i in items) if items else "-"
+    st.markdown('<div class="colh">%s</div>%s' % (label, inner), unsafe_allow_html=True)
+
+
+# ---------- header: logo + language buttons ----------
+c_logo, c_ar, c_en = st.columns([6, 1, 1])
+with c_logo:
+    st.markdown('<div class="logo"><span class="mark">%s</span><span>%s</span></div>' % (MARK, t("title")),
+                unsafe_allow_html=True)
+with c_ar:
+    st.button("عربي", key="b_ar", on_click=set_lang, args=("ar",))
+with c_en:
+    st.button("EN", key="b_en", on_click=set_lang, args=("en",))
+
+st.markdown('<div class="hero"><div><h1>%s</h1><p>%s</p></div>%s</div>'
+            % (t("hero_h"), t("hero_p"), LUNG), unsafe_allow_html=True)
+st.caption(t("disclaimer"))
+
+
+# ====================== cached resources and loaders ======================
+
+
+@st.cache_resource
+def get_rad_worker():
+    py = rad_python()
+    return RadWorker(py) if py is not None else None
+
+
+@st.cache_resource
+def load_disease_bundle():
+    return joblib.load(DISEASE_MODEL)
+
+
+@st.cache_resource
+def load_arabic():
+    sys.path.insert(0, str(ARABIC_DIR))
+    import predict  # arabic_layer/predict.py
+    return predict
+
+
+@st.cache_resource
+def load_xray():
+    from src.xray_model import load_ensemble
+    return load_ensemble()
+
+
+@st.cache_data
+def load_json(name):
+    return json.loads((RADIOLOGY_DIR / name).read_text(encoding="utf-8"))
+
+
+def disease_from_vector(vector, bundle):
+    feats = bundle["feature_names"]
+    x = pd.DataFrame([list(vector)], columns=feats)
+    enc = bundle["label_encoder"]
+    return enc.inverse_transform(bundle["model"].predict(x))[0]
+
+
+def show_probs(vector, bundle, k=3):
+    """Small caption with the model's top-k probabilities (helps to see if it is stuck)."""
+    try:
+        model = bundle["model"]
+        x = pd.DataFrame([list(vector)], columns=bundle["feature_names"])
+        p = model.predict_proba(x)[0]
+        enc = bundle["label_encoder"]
+        top = p.argsort()[::-1][:k]
+        names = [enc.inverse_transform([model.classes_[i]])[0] for i in top]
+    except Exception:
+        return
+    label = "الاحتمالات" if lang == "ar" else "Probabilities"
+    st.caption(label + ": " + " | ".join("%s %.0f%%" % (disease_name(n, lang), p[i] * 100)
+                                          for n, i in zip(names, top)))
+
+
+tab1, tab2, tab3 = st.tabs([t("tab1"), t("tab2"), t("tab3")])
+
+# ====================== Tab 1: symptoms ======================
+with tab1:
+    ill(ICON_SYM, t("ill1"))
+    bundle = load_disease_bundle()
+    feats = bundle["feature_names"]
+    mode = st.radio("mode", ["sentence", "pick"], horizontal=True, label_visibility="collapsed",
+                    format_func=lambda v: t(v), key="mode")
+
+    if mode == "sentence":
+        text = st.text_area(t("write_symptoms"), "عندي صداع وتعب وحرارة", key="ar_text")
+        if st.button(t("predict"), key="ar", type="primary"):
+            with st.spinner(t("loading_ar")):
+                arabic = load_arabic()
+            vec = arabic.predict_symptoms_vector(clean_arabic_text(text))
+            by_name = dict(zip(arabic.ML_LABELS, vec))
+            ordered = [int(by_name.get(f, 0)) for f in feats]
+            found = [f for f, v in zip(feats, ordered) if v]
+            if len(found) > 15:
+                st.error(t("unreliable", n=len(found)))
+            elif not found:
+                st.warning(t("none_detected"))
+            else:
+                result_card(t("pred_disease"), disease_name(disease_from_vector(ordered, bundle), lang))
+    else:
+        label_to_feat = {f.replace("_", " ").title(): f for f in feats}
+        chosen = st.multiselect(t("symptoms_label"), sorted(label_to_feat))
+        if st.button(t("predict"), key="pick", type="primary"):
+            if not chosen:
+                st.warning(t("select_one"))
+            else:
+                sel = {label_to_feat[c] for c in chosen}
+                vec = [1 if f in sel else 0 for f in feats]
+                pred = disease_from_vector(vec, bundle)
+                result_card(t("pred_disease"), disease_name(pred, lang))
+
+# ====================== Tab 2: X-ray ======================
+with tab2:
+    ill(ICON_XR, t("ill2"))
+    up = st.file_uploader(t("upload_xray"), type=["png", "jpg", "jpeg"])
+    if up is not None:
+        img = Image.open(up)
+        st.image(img, width=320)
+        if st.button(t("analyze"), key="xr", type="primary"):
+            with st.spinner(t("running")):
+                nets, config = load_xray()
+                from src.xray_model import predict_image
+                res = predict_image(img, nets, config)
+            flagged = [xray_name(x, lang) for x in res[res["flagged"]]["label"].tolist()]
+            sep = "، " if lang == "ar" else ", "
+            result_card(t("flagged_h"), sep.join(flagged) if flagged else t("nothing"))
+
+# ====================== Tab 3: reports ======================
+
+
+def show_buckets(present, uncertain, negated=None, neg_unc=None):
+    """Paragraph summary of what the report states, considers possible, rules out, or doubts."""
+    def prep(items):
+        seen, out = set(), []
+        for it in as_list(items):
+            if all(w in DROP_W for w in re.findall(r"[a-z]+", str(it).lower())):
+                continue
+            txt = finding_text(it, lang)
+            if txt not in seen:
+                seen.add(txt)
+                out.append(txt)
+        return out
+    pres, unc, neg, nu = prep(present), prep(uncertain), prep(negated), prep(neg_unc)
+    sentences = []
+    if pres:
+        sentences.append(t("s_present", items=join_items(pres, lang)))
+    elif not unc and (neg or nu):
+        sentences.append(t("s_none"))
+    if unc:
+        sentences.append(t("s_unc" if pres else "s_unc_only", items=join_items(unc, lang)))
+    if neg:
+        sentences.append(t("s_neg", items=join_items(neg, lang)))
+    if nu:
+        sentences.append(t("s_negunc", items=join_items(nu, lang)))
+    body = " ".join(sentences) if sentences else t("s_none")
+    st.markdown('<div class="card"><div class="k">%s</div><div class="para">%s</div></div>'
+                % (t("report_summary"), body), unsafe_allow_html=True)
+
+
+with tab3:
+    ill(ICON_REP, t("ill3"))
+    st.subheader(t("report_h"))
+    report = st.text_area(t("report_in"), SAMPLE_REPORT, height=190, key="rad_text")
+    if st.button(t("analyze_report"), key="rad", type="primary"):
+        if not report.strip():
+            st.warning(t("paste_first"))
+        else:
+            try:
+                with st.spinner(t("loading_rad")):
+                    worker = get_rad_worker()
+                if worker is None:
+                    st.error(t("no_venv"))
+                else:
+                    with st.spinner(t("working")):
+                        out = worker.analyze(report)
+                    if "error" in out:
+                        st.error(out["error"])
+                    else:
+                        sm = out["summary"]
+                        show_buckets(sm.get("present"), sm.get("uncertain"),
+                                     sm.get("negated"), sm.get("negated_and_uncertain"))
+            except Exception as exc:
+                st.error(f"{type(exc).__name__}: {exc}")
+
+    with st.expander(t("browse")):
+        summ = pd.DataFrame(load_json("report_level_summary.json"))
+        rid = st.selectbox(t("report"), summ["radgraph_report_id"].tolist())
+        row = summ[summ["radgraph_report_id"] == rid].iloc[0]
+        st.write(f"**{t('label')}:** {row['report_label']} | **uid:** {row['uid']}")
+        show_buckets(as_list(row["present_findings"]), as_list(row["uncertain_findings"]),
+                     as_list(row["negated_findings"]), as_list(row["negated_and_uncertain_findings"]))

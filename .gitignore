@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+# Virtual environments
+venv/
+venv_rad/
+.venv/
+# Notebooks
+.ipynb_checkpoints/
+# Large model files - keep them on Google Drive (see README)
+*.pth
+*.npz
+*.h5
+*.tar.gz
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+.env

@@ -1,0 +1,11 @@
+streamlit
+tensorflow==2.21.0
+transformers==4.57.6
+torch
+torchvision
+scikit-learn
+joblib
+pandas
+numpy
+pillow
+h5py

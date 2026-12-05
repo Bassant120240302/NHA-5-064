@@ -1,0 +1,52 @@
+{
+  "name": "E6_E7_ensemble",
+  "members": [
+    {
+      "file": "E6_best.pth",
+      "arch": "densenet121",
+      "resolution": 320
+    },
+    {
+      "file": "E7_best.pth",
+      "arch": "convnext_tiny",
+      "resolution": 224
+    }
+  ],
+  "combine": "mean of sigmoid probabilities",
+  "preprocessing": "grayscale -> PIL bilinear resize -> replicate to 3 channels -> ImageNet mean/std",
+  "labels": [
+    "Atelectasis",
+    "Cardiomegaly",
+    "Consolidation",
+    "Edema",
+    "Effusion",
+    "Emphysema",
+    "Fibrosis",
+    "Hernia",
+    "Infiltration",
+    "Mass",
+    "Nodule",
+    "Pleural_Thickening",
+    "Pneumonia",
+    "Pneumothorax"
+  ],
+  "thresholds": [
+    0.22414280474185944,
+    0.16760271787643433,
+    0.18814986944198608,
+    0.17700645327568054,
+    0.2429022490978241,
+    0.21275892853736877,
+    0.1226550042629242,
+    0.04197291284799576,
+    0.27942955493927,
+    0.2260505110025406,
+    0.1615566611289978,
+    0.1384931206703186,
+    0.05800102651119232,
+    0.09851038455963135
+  ],
+  "val_macro_auc": 0.8475,
+  "test_macro_auc": 0.8184,
+  "notes": "Research/educational use only. Not a diagnostic device."
+}
