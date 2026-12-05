@@ -3,8 +3,11 @@ import json
 import subprocess
 import sys
 import threading
+from pathlib import Path
 
 from .config import RADIOLOGY_VENV, RADIOLOGY_WORKER
+
+WORKER_SCRIPT = RADIOLOGY_WORKER if RADIOLOGY_WORKER.exists() else Path(__file__).with_name("radiology_worker.py")
 
 
 def rad_python():
@@ -14,22 +17,28 @@ def rad_python():
         return win
     if nix.exists():
         return nix
-    if RADIOLOGY_WORKER.exists():
-        subprocess.run([sys.executable, "-m", "venv", str(RADIOLOGY_VENV)], check=True)
+
+    tmp_py = Path("/tmp/venv_rad/bin/python")
+    if tmp_py.exists():
+        return tmp_py
+
+    if WORKER_SCRIPT.exists():
+        req_file = Path(__file__).resolve().parents[1] / "requirements-radiology.txt"
+        subprocess.run([sys.executable, "-m", "venv", "/tmp/venv_rad"], check=True)
         subprocess.run(
             [
-                str(nix),
+                str(tmp_py),
                 "-m",
                 "pip",
                 "install",
                 "--extra-index-url",
                 "https://pytorch.org",
                 "-r",
-                "requirements-radiology.txt",
+                str(req_file),
             ],
             check=True,
         )
-        return nix
+        return tmp_py
     return None
 
 
@@ -39,7 +48,7 @@ class RadWorker:
     def __init__(self, python_path):
         self.lock = threading.Lock()
         self.proc = subprocess.Popen(
-            [str(python_path), str(RADIOLOGY_WORKER)],
+            [str(python_path), str(WORKER_SCRIPT)],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=None,
             text=True, encoding="utf-8", bufsize=1,
         )
