@@ -1,5 +1,7 @@
 # 🩺 Smart Clinic
 
+![Smart Clinic Infographic](Info_Graphic.PNG)
+
 AI-powered clinic assistant that understands **Egyptian-Arabic** symptom descriptions, flags findings on **chest X-rays**, and summarises **radiology reports** — in one bilingual (Arabic / English) Streamlit app.
 
 > ⚠️ Educational and research use only. **Not a medical device.**
