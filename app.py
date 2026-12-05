@@ -222,7 +222,6 @@ def show_buckets(present, uncertain, negated=None, neg_unc=None):
     st.markdown('<div class="card"><div class="k">%s</div><div class="para">%s</div></div>'
                 % (t("report_summary"), body), unsafe_allow_html=True)
 
-
 with tab3:
     ill(ICON_REP, t("ill3"))
     st.subheader(t("report_h"))
@@ -249,17 +248,31 @@ with tab3:
                         s.get("negated"),
                         s.get("negated_and_uncertain"),
                     )
-                    st.markdown("---")
-                    c1, c2, c3 = st.columns(3)
+
+                    def clean_chips(items):
+                        seen, res = set(), []
+                        for it in as_list(items):
+                            if all(w in DROP_W for w in re.findall(r"[a-z]+", str(it).lower())):
+                                continue
+                            txt = finding_text(it, lang)
+                            if txt not in seen:
+                                seen.add(txt)
+                                res.append(txt)
+                        return res
+
+                    st.markdown("<div style='height: 12px'></div>", unsafe_allow_html=True)
+                    c1, c2, c3 = st.columns(3, gap="medium")
                     with c1:
-                        lbl_p = T[lang].get("present", "موجود" if lang == "ar" else "Present")
-                        chips(lbl_p, [finding_text(x, lang) for x in s.get("present", [])], "pos")
+                        with st.container(border=True):
+                            lbl_p = T[lang].get("present", "موجود" if lang == "ar" else "Present")
+                            chips(lbl_p, clean_chips(s.get("present")), "pos")
                     with c2:
-                        lbl_u = T[lang].get("uncertain", "غير مؤكد" if lang == "ar" else "Uncertain")
-                        chips(lbl_u, [finding_text(x, lang) for x in s.get("uncertain", [])], "unc")
+                        with st.container(border=True):
+                            lbl_u = T[lang].get("uncertain", "غير مؤكد" if lang == "ar" else "Uncertain")
+                            chips(lbl_u, clean_chips(s.get("uncertain")), "unc")
                     with c3:
-                        lbl_n = T[lang].get("negated", "منفي" if lang == "ar" else "Negated")
-                        chips(lbl_n, [finding_text(x, lang) for x in s.get("negated", [])], "neg")
+                        with st.container(border=True):
+                            lbl_n = T[lang].get("negated", "منفي" if lang == "ar" else "Negated")
+                            chips(lbl_n, clean_chips(s.get("negated")), "neg")
             except Exception as e:
                 st.error(f"Error analyzing report: {e}")
-
