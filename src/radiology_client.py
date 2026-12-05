@@ -1,6 +1,7 @@
 """Client for the radiology worker that runs in its own virtual environment (venv_rad)."""
 import json
 import subprocess
+import sys
 import threading
 
 from .config import RADIOLOGY_VENV, RADIOLOGY_WORKER
@@ -9,7 +10,11 @@ from .config import RADIOLOGY_VENV, RADIOLOGY_WORKER
 def rad_python():
     win = RADIOLOGY_VENV / "Scripts" / "python.exe"
     nix = RADIOLOGY_VENV / "bin" / "python"
-    return win if win.exists() else (nix if nix.exists() else None)
+    if win.exists():
+        return win
+    if nix.exists():
+        return nix
+    return sys.executable if RADIOLOGY_WORKER.exists() else None
 
 
 class RadWorker:
