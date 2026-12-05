@@ -10,7 +10,6 @@ from .config import RADIOLOGY_VENV, RADIOLOGY_WORKER
 
 WORKER_SCRIPT = RADIOLOGY_WORKER if RADIOLOGY_WORKER.exists() else Path(__file__).with_name("radiology_worker.py")
 
-
 def rad_python():
     win = RADIOLOGY_VENV / "Scripts" / "python.exe"
     nix = RADIOLOGY_VENV / "bin" / "python"
@@ -31,23 +30,25 @@ def rad_python():
             shutil.rmtree(tmp_dir)
         req_file = Path(__file__).resolve().parents[1] / "requirements-radiology.txt"
         subprocess.run([sys.executable, "-m", "venv", str(tmp_dir)], check=True)
+        # 1. Install lightweight CPU-only PyTorch (~180 MB instead of 2.5 GB CUDA)
         subprocess.run(
             [
-                str(tmp_py),
-                "-m",
-                "pip",
-                "install",
-                "--extra-index-url",
-                "https://pytorch.org",
-                "-r",
-                str(req_file),
+                str(tmp_py), "-m", "pip", "install", "--no-cache-dir",
+                "torch", "--index-url", "https://pytorch.org",
+            ],
+            check=True,
+        )
+        # 2. Install remaining radiology packages without caching wheels in RAM/disk
+        subprocess.run(
+            [
+                str(tmp_py), "-m", "pip", "install", "--no-cache-dir",
+                "-r", str(req_file),
             ],
             check=True,
         )
         done_flag.touch()
         return tmp_py
     return None
-
 
 class RadWorker:
     """Keeps radiology_worker.py alive so models load only once."""
