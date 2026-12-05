@@ -6,6 +6,10 @@ transformers==4.43.4, which conflicts with the Arabic model's transformers.
 The Streamlit app starts this file as a subprocess and talks to it through
 stdin/stdout: one JSON line in -> one JSON line out.
 """
+import os
+os.environ["USE_TORCH"] = "1"
+os.environ["USE_TF"] = "0"
+
 import json
 import re
 import sys
