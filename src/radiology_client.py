@@ -1,5 +1,6 @@
 """Client for the radiology worker that runs in its own virtual environment (venv_rad)."""
 import json
+import shutil
 import subprocess
 import sys
 import threading
@@ -18,13 +19,18 @@ def rad_python():
     if nix.exists():
         return nix
 
-    tmp_py = Path("/tmp/venv_rad/bin/python")
-    if tmp_py.exists():
+    tmp_dir = Path("/tmp/venv_rad")
+    tmp_py = tmp_dir / "bin" / "python"
+    done_flag = tmp_dir / ".installed"
+
+    if tmp_py.exists() and done_flag.exists():
         return tmp_py
 
     if WORKER_SCRIPT.exists():
+        if tmp_dir.exists():
+            shutil.rmtree(tmp_dir)
         req_file = Path(__file__).resolve().parents[1] / "requirements-radiology.txt"
-        subprocess.run([sys.executable, "-m", "venv", "/tmp/venv_rad"], check=True)
+        subprocess.run([sys.executable, "-m", "venv", str(tmp_dir)], check=True)
         subprocess.run(
             [
                 str(tmp_py),
@@ -38,6 +44,7 @@ def rad_python():
             ],
             check=True,
         )
+        done_flag.touch()
         return tmp_py
     return None
 
