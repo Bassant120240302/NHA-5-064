@@ -14,7 +14,23 @@ def rad_python():
         return win
     if nix.exists():
         return nix
-    return sys.executable if RADIOLOGY_WORKER.exists() else None
+    if RADIOLOGY_WORKER.exists():
+        subprocess.run([sys.executable, "-m", "venv", str(RADIOLOGY_VENV)], check=True)
+        subprocess.run(
+            [
+                str(nix),
+                "-m",
+                "pip",
+                "install",
+                "--extra-index-url",
+                "https://pytorch.org",
+                "-r",
+                "requirements-radiology.txt",
+            ],
+            check=True,
+        )
+        return nix
+    return None
 
 
 class RadWorker:
