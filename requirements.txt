@@ -8,5 +8,3 @@ joblib
 pandas
 numpy
 pillow
-h5py
-
