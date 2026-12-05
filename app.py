@@ -10,8 +10,8 @@ import os
 os.environ["USE_TORCH"] = "0"
 os.environ["USE_TF"] = "1"
 
+import gc
 import json
-import os
 import re
 import subprocess
 import sys
@@ -22,7 +22,7 @@ import pandas as pd
 import streamlit as st
 from PIL import Image
 
-from src.config import ARABIC_DIR, DISEASE_MODEL, RADIOLOGY_DIR
+from src.config import DISEASE_MODEL, RADIOLOGY_DIR
 from src.i18n import DROP_W, SAMPLE_REPORT, T
 from src.radiology_client import RadWorker, rad_python
 from src.styles import ICON_REP, ICON_SYM, ICON_XR, LUNG, MARK, build_css
@@ -84,21 +84,8 @@ st.caption(t("disclaimer"))
 
 
 @st.cache_resource
-def get_rad_worker():
-    py = rad_python()
-    return RadWorker(py) if py is not None else None
-
-
-@st.cache_resource
 def load_disease_bundle():
     return joblib.load(DISEASE_MODEL)
-
-
-@st.cache_resource
-def load_arabic():
-    sys.path.insert(0, str(ARABIC_DIR))
-    import predict  # arabic_layer/predict.py
-    return predict
 
 
 @st.cache_data
@@ -148,6 +135,7 @@ with tab1:
                     capture_output=True,
                     text=True,
                 )
+                gc.collect()
                 if res_proc.returncode != 0:
                     st.error(res_proc.stderr or res_proc.stdout)
                     st.stop()
@@ -195,17 +183,23 @@ with tab2:
                     tmp_path = tmp.name
                     img.save(tmp_path)
                 try:
-                    out = subprocess.check_output(
+                    res_proc = subprocess.run(
                         [sys.executable, "scripts/xray_worker.py", tmp_path],
+                        capture_output=True,
                         text=True,
                     )
+                    if res_proc.returncode != 0:
+                        st.error(res_proc.stderr or res_proc.stdout)
+                        st.stop()
+                    flagged_raw = json.loads(res_proc.stdout)["flagged"]
                 finally:
                     if os.path.exists(tmp_path):
                         os.remove(tmp_path)
-                flagged_raw = json.loads(out)["flagged"]
+                    gc.collect()
             flagged = [xray_name(x, lang) for x in flagged_raw]
             sep = "، " if lang == "ar" else ", "
             result_card(t("flagged_h"), sep.join(flagged) if flagged else t("nothing"))
+
 
 # ====================== Tab 3: reports ======================
 
@@ -238,6 +232,7 @@ def show_buckets(present, uncertain, negated=None, neg_unc=None):
     st.markdown('<div class="card"><div class="k">%s</div><div class="para">%s</div></div>'
                 % (t("report_summary"), body), unsafe_allow_html=True)
 
+
 with tab3:
     ill(ICON_REP, t("ill3"))
     st.subheader(t("report_h"))
@@ -256,8 +251,10 @@ with tab3:
                     try:
                         out = worker.analyze(report)
                     finally:
-                        worker.proc.terminate()
-                        worker.proc.wait(timeout=5)
+                        if getattr(worker, "proc", None) is not None:
+                            worker.proc.terminate()
+                            worker.proc.wait(timeout=5)
+                        gc.collect()
 
                 if "error" in out:
                     st.error(out["error"])
@@ -329,4 +326,3 @@ with tab3:
                     )
             except Exception as e:
                 st.error(f"Error analyzing report: {e}")
-
