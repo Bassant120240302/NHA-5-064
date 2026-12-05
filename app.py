@@ -260,19 +260,51 @@ with tab3:
                                 res.append(txt)
                         return res
 
-                    st.markdown("<div style='height: 12px'></div>", unsafe_allow_html=True)
-                    c1, c2, c3 = st.columns(3, gap="medium")
-                    with c1:
-                        with st.container(border=True):
-                            lbl_p = T[lang].get("present", "موجود" if lang == "ar" else "Present")
-                            chips(lbl_p, clean_chips(s.get("present")), "pos")
-                    with c2:
-                        with st.container(border=True):
-                            lbl_u = T[lang].get("uncertain", "غير مؤكد" if lang == "ar" else "Uncertain")
-                            chips(lbl_u, clean_chips(s.get("uncertain")), "unc")
-                    with c3:
-                        with st.container(border=True):
-                            lbl_n = T[lang].get("negated", "منفي" if lang == "ar" else "Negated")
-                            chips(lbl_n, clean_chips(s.get("negated")), "neg")
+                    rows = [
+                        (
+                            T[lang].get("present", "الموجود" if lang == "ar" else "Present"),
+                            clean_chips(s.get("present")),
+                            "#e6f4ea",
+                            "#137333",
+                        ),
+                        (
+                            T[lang].get("uncertain", "غير مؤكد" if lang == "ar" else "Uncertain"),
+                            clean_chips(s.get("uncertain")),
+                            "#fef7e0",
+                            "#b06000",
+                        ),
+                        (
+                            T[lang].get("negated", "المنفي" if lang == "ar" else "Negated"),
+                            clean_chips(s.get("negated")),
+                            "#fce8e6",
+                            "#c5221f",
+                        ),
+                    ]
+
+                    html_rows = ""
+                    for idx, (label, items, bg, fg) in enumerate(rows):
+                        border = "border-bottom: 1px solid #e6ecf2;" if idx < len(rows) - 1 else ""
+                        if items:
+                            badges = "".join(
+                                f'<span style="display:inline-block;background:{bg};color:{fg};'
+                                f'padding:4px 12px;border-radius:999px;font-size:0.9rem;'
+                                f'font-weight:600;margin:3px 4px;">{item}</span>'
+                                for item in items
+                            )
+                        else:
+                            badges = '<span style="color:#8899a6;font-size:0.9rem;">—</span>'
+
+                        html_rows += (
+                            f'<div style="display:flex;align-items:center;justify-content:space-between;'
+                            f'padding:12px 4px;{border}gap:16px;flex-wrap:wrap;">'
+                            f'<span style="font-weight:700;color:#1e293b;min-width:140px;">{label}</span>'
+                            f'<div style="flex:1;">{badges}</div>'
+                            f'</div>'
+                        )
+
+                    st.markdown(
+                        f'<div class="card" style="margin-top:12px;padding:10px 20px;">{html_rows}</div>',
+                        unsafe_allow_html=True,
+                    )
             except Exception as e:
                 st.error(f"Error analyzing report: {e}")
