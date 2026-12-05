@@ -232,17 +232,31 @@ with tab3:
             st.warning(t("paste_first"))
         else:
             try:
-                worker = get_rad_worker()
-                if worker is None:
-                    st.info("Radiology worker environment is not configured on this server.")
+                with st.spinner(t("running")):
+                    worker = get_rad_worker()
+                    if worker is None:
+                        st.info("Radiology worker is unavailable.")
+                        st.stop()
+                    out = worker.analyze(report)
+
+                if "error" in out:
+                    st.error(out["error"])
                 else:
-                    with st.spinner(t("running")):
-                        out = worker.analyze(report)
+                    s = out.get("summary", {})
                     show_buckets(
-                        out.get("present"),
-                        out.get("uncertain"),
-                        out.get("negated"),
-                        out.get("neg_unc"),
+                        s.get("present"),
+                        s.get("uncertain"),
+                        s.get("negated"),
+                        s.get("negated_and_uncertain"),
                     )
+                    st.markdown("---")
+                    c1, c2, c3 = st.columns(3)
+                    with c1:
+                        chips(t("c_present"), [finding_text(x, lang) for x in s.get("present", [])], "pos")
+                    with c2:
+                        chips(t("c_unc"), [finding_text(x, lang) for x in s.get("uncertain", [])], "unc")
+                    with c3:
+                        chips(t("c_neg"), [finding_text(x, lang) for x in s.get("negated", [])], "neg")
             except Exception as e:
                 st.error(f"Error analyzing report: {e}")
+
