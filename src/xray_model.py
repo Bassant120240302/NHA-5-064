@@ -1,6 +1,9 @@
 """X-ray ensemble (E6 DenseNet121 @320 + E7 ConvNeXt-Tiny @224) - CPU inference."""
 import json
+import shutil
+import tarfile
 
+import gdown
 import numpy as np
 import pandas as pd
 import torch
@@ -12,6 +15,27 @@ from .config import XRAY_DIR
 
 MEAN = torch.tensor([0.485, 0.456, 0.406]).view(1, 3, 1, 1)
 STD = torch.tensor([0.229, 0.224, 0.225]).view(1, 3, 1, 1)
+XRAY_GDRIVE_ID = "14KGw2jya42IMIl_WErcap8v9CyQAZGpZ"
+
+
+def ensure_xray_weights(config):
+    needed = [m["file"] for m in config["members"]]
+    if all((XRAY_DIR / f).exists() for f in needed):
+        return
+
+    archive_path = XRAY_DIR / "xray_weights.tar.gz"
+    gdown.download(id=XRAY_GDRIVE_ID, output=str(archive_path), quiet=False)
+    with tarfile.open(archive_path, "r:gz") as tar:
+        tar.extractall(path=XRAY_DIR)
+    archive_path.unlink(missing_ok=True)
+
+    # Flatten if the .tar.gz extracted into a subfolder
+    for fname in needed:
+        target = XRAY_DIR / fname
+        if not target.exists():
+            matches = list(XRAY_DIR.rglob(fname))
+            if matches:
+                shutil.move(str(matches[0]), str(target))
 
 
 def build_model(arch, n_labels):
@@ -34,6 +58,7 @@ def prep(x_uint8):
 
 def load_ensemble():
     config = json.loads((XRAY_DIR / "config.json").read_text())
+    ensure_xray_weights(config)
     labels = config["labels"]
     nets = []
     for m in config["members"]:
