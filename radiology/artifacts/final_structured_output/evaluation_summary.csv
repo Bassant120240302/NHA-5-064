@@ -1,0 +1,9 @@
+metric,value
+total_reports,3677
+total_entities,45720
+reports_with_findings,3677
+reports_without_findings,0
+average_entities_per_report,12.43
+maximum_entities_per_report,47
+minimum_entities_per_report,1
+report_label_distribution,"{'normal': 2570, 'abnormal': 1107}"
