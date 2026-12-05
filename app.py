@@ -248,11 +248,16 @@ with tab3:
         else:
             try:
                 with st.spinner(t("running")):
-                    worker = get_rad_worker()
-                    if worker is None:
+                    py = rad_python()
+                    if py is None:
                         st.info("Radiology worker is unavailable.")
                         st.stop()
-                    out = worker.analyze(report)
+                    worker = RadWorker(py)
+                    try:
+                        out = worker.analyze(report)
+                    finally:
+                        worker.proc.terminate()
+                        worker.proc.wait(timeout=5)
 
                 if "error" in out:
                     st.error(out["error"])
@@ -324,3 +329,4 @@ with tab3:
                     )
             except Exception as e:
                 st.error(f"Error analyzing report: {e}")
+
