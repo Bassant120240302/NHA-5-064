@@ -4,14 +4,7 @@ AI-powered clinic assistant that understands **Egyptian-Arabic** symptom descrip
 
 > ⚠️ Educational and research use only. **Not a medical device.**
 
-**DEPI — Microsoft ML Engineer Track · Team NHA-5-064**
-
-| Module | Members |
-|---|---|
-| Machine Learning (disease prediction) | Noran Reda · Ahmed Ibrahim |
-| NLP (Arabic symptom layer · report understanding) | Alaa Mohamed · Bassant Abdullah |
-| Computer Vision (chest X-ray) | Hala Mohamed · Mohamed Khaled |
-| Integration & deployment (Streamlit) | Bassant Abdullah |
+**DEPI — Microsoft ML Engineer Track 
 
 ## Features
 | Tab | What it does | Model |
