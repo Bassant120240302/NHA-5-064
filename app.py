@@ -25,7 +25,6 @@ from src.styles import ICON_REP, ICON_SYM, ICON_XR, LUNG, MARK, build_css
 from src.text_utils import (as_list, clean_arabic_text, disease_name, finding_text,
                             join_items, xray_name)
 
-
 st.set_page_config(page_title="Smart Clinic", page_icon="🩺", layout="wide")
 
 # ====================== language switch + style ======================
@@ -44,7 +43,6 @@ def t(k, **kw):
 
 
 st.markdown(build_css(lang), unsafe_allow_html=True)
-
 
 # ---------- illustrations (inline SVG) ----------
 
@@ -77,7 +75,6 @@ with c_en:
 st.markdown('<div class="hero"><div><h1>%s</h1><p>%s</p></div>%s</div>'
             % (t("hero_h"), t("hero_p"), LUNG), unsafe_allow_html=True)
 st.caption(t("disclaimer"))
-
 
 # ====================== cached resources and loaders ======================
 
@@ -231,3 +228,17 @@ with tab3:
             st.warning(t("paste_first"))
         else:
             try:
+                worker = get_rad_worker()
+                if worker is None:
+                    st.info("Radiology worker environment is not configured on this server.")
+                else:
+                    with st.spinner(t("running")):
+                        out = worker.analyze(report)
+                    show_buckets(
+                        out.get("present"),
+                        out.get("uncertain"),
+                        out.get("negated"),
+                        out.get("neg_unc"),
+                    )
+            except Exception as e:
+                st.error(f"Error analyzing report: {e}")
