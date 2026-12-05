@@ -31,7 +31,7 @@ def rad_python():
             shutil.rmtree(tmp_dir)
         req_file = Path(__file__).resolve().parents[1] / "requirements-radiology.txt"
         subprocess.run([sys.executable, "-m", "venv", str(tmp_dir)], check=True)
-               subprocess.run(
+        subprocess.run(
             [
                 str(tmp_py),
                 "-m",
@@ -44,7 +44,6 @@ def rad_python():
             ],
             check=True,
         )
-
         done_flag.touch()
         return tmp_py
     return None
