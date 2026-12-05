@@ -9,6 +9,7 @@ from pathlib import Path
 from .config import RADIOLOGY_VENV, RADIOLOGY_WORKER
 
 WORKER_SCRIPT = RADIOLOGY_WORKER if RADIOLOGY_WORKER.exists() else Path(__file__).with_name("radiology_worker.py")
+TORCH_CPU_INDEX = "https://pytorch.org" + "/whl/cpu"
 
 def rad_python():
     win = RADIOLOGY_VENV / "Scripts" / "python.exe"
@@ -34,7 +35,7 @@ def rad_python():
         subprocess.run(
             [
                 str(tmp_py), "-m", "pip", "install", "--no-cache-dir",
-                "torch", "--index-url", "https://pytorch.org",
+                "torch", "--index-url", TORCH_CPU_INDEX,
             ],
             check=True,
         )
