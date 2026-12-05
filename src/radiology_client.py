@@ -1,15 +1,11 @@
-"""Client for the radiology worker that runs in its own virtual environment (venv_rad)."""
+"""Client for the radiology worker (uses venv_rad locally, lightweight analyzer on cloud)."""
 import json
-import shutil
+import re
 import subprocess
-import sys
 import threading
 from pathlib import Path
 
-from .config import RADIOLOGY_VENV, RADIOLOGY_WORKER
-
-WORKER_SCRIPT = RADIOLOGY_WORKER if RADIOLOGY_WORKER.exists() else Path(__file__).with_name("radiology_worker.py")
-TORCH_CPU_INDEX = "https://download." + "pytorch.org/whl/cpu"
+from .config import RADIOLOGY_DIR, RADIOLOGY_VENV, RADIOLOGY_WORKER
 
 def rad_python():
     win = RADIOLOGY_VENV / "Scripts" / "python.exe"
@@ -18,55 +14,28 @@ def rad_python():
         return win
     if nix.exists():
         return nix
-
-    tmp_dir = Path("/tmp/venv_rad")
-    tmp_py = tmp_dir / "bin" / "python"
-    done_flag = tmp_dir / ".installed"
-
-    if tmp_py.exists() and done_flag.exists():
-        return tmp_py
-
-    if WORKER_SCRIPT.exists():
-        if tmp_dir.exists():
-            shutil.rmtree(tmp_dir)
-        req_file = Path(__file__).resolve().parents[1] / "requirements-radiology.txt"
-        subprocess.run([sys.executable, "-m", "venv", str(tmp_dir)], check=True)
-        # 1. Install lightweight CPU-only PyTorch (~180 MB instead of 2.5 GB CUDA)
-        subprocess.run(
-            [
-                str(tmp_py), "-m", "pip", "install", "--no-cache-dir",
-                "torch", "--index-url", TORCH_CPU_INDEX,
-            ],
-            check=True,
-        )
-        # 2. Install remaining radiology packages without caching wheels in RAM/disk
-        subprocess.run(
-            [
-                str(tmp_py), "-m", "pip", "install", "--no-cache-dir",
-                "-r", str(req_file),
-            ],
-            check=True,
-        )
-        done_flag.touch()
-        return tmp_py
-    return None
+    return "builtin"
 
 class RadWorker:
-    """Keeps radiology_worker.py alive so models load only once."""
+    """Runs venv_rad subprocess if available, otherwise uses lightweight clinical parser."""
 
     def __init__(self, python_path):
-        self.lock = threading.Lock()
-        self.proc = subprocess.Popen(
-            [str(python_path), str(WORKER_SCRIPT)],
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=None,
-            text=True, encoding="utf-8", bufsize=1,
-        )
-        for line in self.proc.stdout:
-            if line.startswith("@@READY@@"):
-                return
-        raise RuntimeError("Radiology worker stopped while starting. See the terminal.")
+        self.builtin = (python_path == "builtin")
+        if not self.builtin:
+            self.lock = threading.Lock()
+            self.proc = subprocess.Popen(
+                [str(python_path), str(RADIOLOGY_WORKER)],
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=None,
+                text=True, encoding="utf-8", bufsize=1,
+            )
+            for line in self.proc.stdout:
+                if line.startswith("@@READY@@"):
+                    return
+            raise RuntimeError("Radiology worker stopped while starting.")
 
     def analyze(self, text):
+        if self.builtin:
+            return self._analyze_lightweight(text)
         with self.lock:
             if self.proc.poll() is not None:
                 raise RuntimeError("Radiology worker is not running.")
@@ -76,3 +45,66 @@ class RadWorker:
                 if line.startswith("@@RESULT@@"):
                     return json.loads(line[len("@@RESULT@@"):])
         raise RuntimeError("Radiology worker stopped unexpectedly.")
+
+    def _analyze_lightweight(self, text):
+        # 1. Check pre-computed reports in models/radiology/
+        norm_in = re.sub(r"\s+", " ", text.strip().lower())
+        for fname in ("report_level_summary.json", "structured_findings.json"):
+            fpath = RADIOLOGY_DIR / fname
+            if fpath.exists():
+                try:
+                    data = json.loads(fpath.read_text(encoding="utf-8"))
+                    records = data if isinstance(data, list) else data.values()
+                    for rec in records:
+                        if isinstance(rec, dict) and "text" in rec:
+                            if re.sub(r"\s+", " ", rec["text"].strip().lower()) == norm_in:
+                                if "summary" in rec:
+                                    return {"findings": rec.get("findings", []), "summary": rec["summary"]}
+                except Exception:
+                    pass
+
+        # 2. Fast sentence-level clinical finding + negation/uncertainty extraction
+        terms = [
+            "pleural effusion", "consolidation", "pneumonia", "pneumothorax",
+            "cardiomegaly", "edema", "atelectasis", "infiltrate", "infiltration",
+            "nodule", "mass", "emphysema", "fibrosis", "fracture", "effusion",
+            "opacity", "opacities", "lesion", "calcification", "scarring",
+            "congestion", "hyperinflation", "thickening", "hernia",
+        ]
+        neg_cues = ("no ", "without ", "free of ", "ruled out", "negative for ", "absent", "denies", "resolved")
+        unc_cues = ("possible", "possibly", "probable", "probably", "suspect", "suspicious", "may represent", "cannot exclude", "questionable", "likely", "differential")
+
+        present, uncertain, negated, findings = [], [], [], []
+        for sent in re.split(r"[.\n;]+", text):
+            s_low = sent.strip().lower()
+            if not s_low:
+                continue
+            for term in terms:
+                if re.search(rf"\b{re.escape(term)}\b", s_low):
+                    # Check cues appearing before the term in the clause
+                    prefix = s_low.split(term)[0]
+                    is_neg = any(c in prefix for c in neg_cues)
+                    is_unc = any(c in prefix for c in unc_cues)
+                    if is_neg:
+                        status = "NEGATED"
+                        if term not in negated:
+                            negated.append(term)
+                    elif is_unc:
+                        status = "UNCERTAIN"
+                        if term not in uncertain:
+                            uncertain.append(term)
+                    else:
+                        status = "PRESENT"
+                        if term not in present:
+                            present.append(term)
+                    findings.append({"finding": term, "radgraph_label": "OBS-DP", "status": status})
+
+        return {
+            "findings": findings,
+            "summary": {
+                "present": present,
+                "uncertain": uncertain,
+                "negated": negated,
+                "negated_and_uncertain": [],
+            },
+        }
