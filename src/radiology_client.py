@@ -9,7 +9,7 @@ from pathlib import Path
 from .config import RADIOLOGY_VENV, RADIOLOGY_WORKER
 
 WORKER_SCRIPT = RADIOLOGY_WORKER if RADIOLOGY_WORKER.exists() else Path(__file__).with_name("radiology_worker.py")
-TORCH_CPU_INDEX = "https://pytorch.org" + "/whl/cpu"
+TORCH_CPU_INDEX = "https://download." + "pytorch.org/whl/cpu"
 
 def rad_python():
     win = RADIOLOGY_VENV / "Scripts" / "python.exe"
