@@ -6,6 +6,10 @@ Three tabs: Symptoms (Arabic NLP + disease model), Chest X-ray (CNN ensemble) an
 Reports (RadGraph + medSpaCy worker running in its own virtual environment).
 All reusable logic lives in the `src/` package; this file only builds the page.
 """
+import os
+os.environ["USE_TORCH"] = "0"
+os.environ["USE_TF"] = "1"
+
 import json
 import os
 import re
